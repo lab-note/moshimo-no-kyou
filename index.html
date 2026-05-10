@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>もしもの今日</title>
+<meta name="description" content="今日の出来事を打つと、AIがもう一つの今日を小説化してくれる。">
+<meta property="og:title" content="もしもの今日">
+<meta property="og:description" content="今日の出来事が、もう一つの物語になる。">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@300;400;600&family=Noto+Sans+JP:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+:root {
+  --bg:       #0c0c14;
+  --surface:  #131320;
+  --surface2: #1a1a2c;
+  --border:   #232335;
+  --gold:     #c8a96e;
+  --gold-dim: #4a3818;
+  --gold-mid: #7a5c28;
+  --text:     #e2d8c8;
+  --text-dim: #8a7a68;
+  --text-mut: #403830;
+  --r: 8px;
+}
+
+body {
+  font-family: 'Noto Sans JP', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 16px 60px;
+}
+
+/* ── Screens ── */
+.screen { display: none; width: 100%; max-width: 640px; flex-direction: column; gap: 18px; }
+.screen.active { display: flex; }
+#s-result { max-width: 900px; }
+
+/* ── Header ── */
+.app-header { text-align: center; padding: 16px 0 4px; }
+.app-eyebrow {
+  font-size: 11px; font-weight: 400;
+  letter-spacing: .45em; color: var(--gold-mid);
+  margin-bottom: 14px;
+}
+.app-title {
+  font-family: 'Noto Serif JP', serif;
+  font-size: 34px; font-weight: 600;
+  letter-spacing: .08em; color: var(--text);
+  margin-bottom: 10px; line-height: 1.2;
+}
+.app-tagline {
+  font-size: 13px; font-weight: 300;
+  color: var(--text-dim); letter-spacing: .04em;
+}
+
+/* ── Divider ── */
+.gold-line {
+  display: flex; align-items: center; gap: 12px;
+  color: var(--gold-dim); font-size: 10px;
+}
+.gold-line::before, .gold-line::after {
+  content: ''; flex: 1;
+  height: 1px; background: var(--gold-dim);
+}
+
+/* ── Card ── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 20px 22px;
+}
+.card-label {
+  display: block;
+  font-size: 10px; font-weight: 500;
+  letter-spacing: .25em; color: var(--gold);
+  text-transform: uppercase; margin-bottom: 14px;
+}
+
+/* ── Textarea ── */
+#diary-input {
+  width: 100%; min-height: 130px;
+  background: transparent; border: none; outline: none;
+  color: var(--text); font-family: 'Noto Sans JP', sans-serif;
+  font-size: 15px; font-weight: 300; line-height: 2;
+  resize: vertical;
+}
+#diary-input::placeholder { color: var(--text-mut); }
+.char-info {
+  display: flex; justify-content: flex-end;
+  margin-top: 8px; font-size: 11px; color: var(--text-dim);
+}
+
+/* ── Style Selector ── */
+.style-grid {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+}
+.style-btn {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: 12px 6px 10px;
+  cursor: pointer; text-align: center;
+  transition: border-color .15s, background .15s;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+}
+.style-btn:hover { border-color: var(--gold-mid); }
+.style-btn.active { border-color: var(--gold); background: rgba(200,169,110,.07); }
+.style-icon { font-size: 20px; line-height: 1; }
+.style-name { font-size: 10px; color: var(--text-dim); font-weight: 300; }
+.style-btn.active .style-name { color: var(--gold); }
+
+/* ── Generate Button ── */
+#gen-btn {
+  width: 100%; padding: 17px;
+  background: linear-gradient(160deg, #221a08 0%, #150e04 100%);
+  border: 1px solid var(--gold-mid);
+  border-radius: var(--r);
+  color: var(--gold); font-family: 'Noto Serif JP', serif;
+  font-size: 15px; font-weight: 400; letter-spacing: .18em;
+  cursor: pointer; min-height: 56px;
+  transition: border-color .15s, background .15s, transform .1s;
+  box-shadow: 0 0 24px rgba(200,169,110,.06);
+}
+#gen-btn:hover:not(:disabled) {
+  border-color: var(--gold);
+  background: linear-gradient(160deg, #2e2410 0%, #1c1206 100%);
+  box-shadow: 0 0 32px rgba(200,169,110,.12);
+}
+#gen-btn:active:not(:disabled) { transform: scale(0.99); }
+#gen-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ── Loading dots ── */
+@keyframes dotsAnim {
+  0%   { content: ''; }
+  25%  { content: '・'; }
+  50%  { content: '・・'; }
+  75%  { content: '・・・'; }
+}
+.dots::after { content: ''; animation: dotsAnim 1.2s steps(1) infinite; }
+
+/* ── Error ── */
+.err {
+  background: rgba(200,50,50,.08);
+  border: 1px solid rgba(200,50,50,.25);
+  border-radius: 6px; padding: 12px 16px;
+  font-size: 13px; color: #d08080;
+  display: none;
+}
+.err.show { display: block; }
+
+/* ── Result Grid ── */
+.result-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+}
+@media(max-width: 640px) { .result-grid { grid-template-columns: 1fr; } }
+
+.result-panel {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 22px;
+  display: flex; flex-direction: column; gap: 14px;
+}
+.if-panel { border-color: var(--gold-dim); }
+
+.panel-head {
+  display: flex; align-items: center; gap: 8px;
+  padding-bottom: 12px; border-bottom: 1px solid var(--border);
+}
+.panel-ttl {
+  font-size: 10px; font-weight: 500;
+  letter-spacing: .25em; color: var(--text-dim);
+  text-transform: uppercase; flex: 1;
+}
+.if-panel .panel-ttl { color: var(--gold); }
+
+.style-badge {
+  font-size: 9px; padding: 2px 9px;
+  border: 1px solid var(--gold-dim); border-radius: 12px;
+  color: var(--gold-mid); letter-spacing: .08em;
+}
+
+.panel-body {
+  font-size: 14px; font-weight: 300;
+  line-height: 2.1; color: var(--text);
+  white-space: pre-wrap; flex: 1;
+}
+.panel-body.serif {
+  font-family: 'Noto Serif JP', serif;
+  line-height: 2.2;
+}
+
+/* ── Result Actions ── */
+.result-actions { display: flex; flex-direction: column; gap: 10px; }
+
+.btn-primary {
+  width: 100%; padding: 15px;
+  background: linear-gradient(160deg, #221a08 0%, #150e04 100%);
+  border: 1px solid var(--gold); border-radius: var(--r);
+  color: var(--gold); font-family: 'Noto Sans JP', sans-serif;
+  font-size: 14px; font-weight: 500; letter-spacing: .1em;
+  cursor: pointer; min-height: 52px;
+  transition: background .15s, box-shadow .15s;
+}
+.btn-primary:hover {
+  background: linear-gradient(160deg, #2e2410 0%, #1c1206 100%);
+  box-shadow: 0 0 20px rgba(200,169,110,.1);
+}
+
+.btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btn-sec {
+  padding: 12px; border: 1px solid var(--border);
+  border-radius: var(--r); cursor: pointer;
+  background: var(--surface); color: var(--text-dim);
+  font-family: 'Noto Sans JP', sans-serif;
+  font-size: 12px; font-weight: 400; letter-spacing: .05em;
+  min-height: 44px;
+  transition: border-color .15s, color .15s;
+}
+.btn-sec:hover { border-color: var(--gold-mid); color: var(--text); }
+
+/* ── Footer ── */
+.footer {
+  margin-top: 8px; text-align: center;
+  font-size: 11px; color: var(--text-mut); letter-spacing: .05em;
+}
+.footer a { color: var(--text-mut); text-decoration: none; }
+.footer a:hover { color: var(--text-dim); }
+
+/* ── Canvas ── */
+#share-canvas { display: none; }
+
+/* ── Reduced motion ── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation: none !important; }
+}
+
+/* ── Mobile ── */
+@media(max-width: 480px) {
+  body { padding: 16px 12px 60px; }
+  .app-title { font-size: 28px; }
+  .style-icon { font-size: 17px; }
+  .style-name { font-size: 9px; }
+  .panel-body { font-size: 13px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ INPUT ═══ -->
+<div id="s-input" class="screen active">
+  <div class="app-header">
+    <div class="app-eyebrow">✦ Moshimo no Kyou ✦</div>
+    <div class="app-title">もしもの今日</div>
+    <div class="app-tagline">今日の出来事が、もう一つの物語になる。</div>
+  </div>
+
+  <div class="gold-line">✦</div>
+
+  <div class="card">
+    <label class="card-label" for="diary-input">今日の出来事</label>
+    <textarea id="diary-input"
+      maxlength="500"
+      placeholder="今日何があった？ざっくり書いてみて。&#10;&#10;例：朝から雨だった。傘を忘れてコンビニで買う羽目になった。帰りには晴れてた。"
+      oninput="updateCount()"
+    ></textarea>
+    <div class="char-info"><span id="char-num">0</span> / 500</div>
+  </div>
+
+  <div class="card">
+    <label class="card-label">文体を選ぶ</label>
+    <div class="style-grid">
+      <button class="style-btn active" data-style="seishun" onclick="selectStyle(this)">
+        <span class="style-icon">🌸</span>
+        <span class="style-name">青春小説</span>
+      </button>
+      <button class="style-btn" data-style="horror" onclick="selectStyle(this)">
+        <span class="style-icon">🩸</span>
+        <span class="style-name">ホラー</span>
+      </button>
+      <button class="style-btn" data-style="ranobe" onclick="selectStyle(this)">
+        <span class="style-icon">⚡</span>
+        <span class="style-name">ラノベ</span>
+      </button>
+      <button class="style-btn" data-style="mystery" onclick="selectStyle(this)">
+        <span class="style-icon">🔍</span>
+        <span class="style-name">ミステリー</span>
+      </button>
+      <button class="style-btn" data-style="kobun" onclick="selectStyle(this)">
+        <span class="style-icon">📜</span>
+        <span class="style-name">古文</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="err" id="err-input"></div>
+
+  <button id="gen-btn" onclick="generate()">もしもの今日を生成する</button>
+
+  <div class="footer">Powered by Claude AI &nbsp;|&nbsp; <a href="https://lab-note.github.io/buzz-factory/">バズ工場</a></div>
+</div>
+
+<!-- ═══ RESULT ═══ -->
+<div id="s-result" class="screen">
+  <div class="result-grid">
+    <div class="result-panel">
+      <div class="panel-head">
+        <div class="panel-ttl">今日の現実</div>
+      </div>
+      <div id="r-diary" class="panel-body"></div>
+    </div>
+    <div class="result-panel if-panel">
+      <div class="panel-head">
+        <div class="panel-ttl">もしもの今日</div>
+        <div class="style-badge" id="r-badge"></div>
+      </div>
+      <div id="r-story" class="panel-body serif"></div>
+    </div>
+  </div>
+
+  <div class="result-actions">
+    <div class="err" id="err-result"></div>
+    <button class="btn-primary" onclick="shareCard()">📤 シェア用カードを保存</button>
+    <div class="btn-row">
+      <button class="btn-sec" onclick="regenerate()">🔄 もう一度生成</button>
+      <button class="btn-sec" onclick="go('s-input')">✏️ 書き直す</button>
+    </div>
+    <div class="footer"><a href="https://lab-note.github.io/buzz-factory/">バズ工場</a> &nbsp;#もしもの今日</div>
+  </div>
+</div>
+
+<canvas id="share-canvas"></canvas>
+
+<script>
+const STYLES = {
+  seishun: { name: '青春小説', icon: '🌸' },
+  horror:  { name: 'ホラー',   icon: '🩸' },
+  ranobe:  { name: 'ラノベ',   icon: '⚡' },
+  mystery: { name: 'ミステリー', icon: '🔍' },
+  kobun:   { name: '古文',     icon: '📜' },
+};
+
+let currentStyle = 'seishun';
+let lastDiary    = '';
+let lastStory    = '';
+
+function updateCount() {
+  document.getElementById('char-num').textContent =
+    document.getElementById('diary-input').value.length;
+}
+
+function selectStyle(btn) {
+  document.querySelectorAll('.style-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  currentStyle = btn.dataset.style;
+}
+
+function go(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function showErr(id, msg) {
+  const el = document.getElementById(id);
+  el.textContent = msg;
+  el.classList.add('show');
+}
+function hideErr(id) { document.getElementById(id).classList.remove('show'); }
+
+async function generate() {
+  const diary = document.getElementById('diary-input').value.trim();
+  if (diary.length < 5) { showErr('err-input', '今日の出来事を5文字以上書いてください。'); return; }
+  hideErr('err-input');
+
+  const btn = document.getElementById('gen-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="dots">生成中</span>';
+
+  try {
+    const res  = await fetch('/.netlify/functions/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ diary, style: currentStyle }),
+    });
+    const data = await res.json();
+
+    if (!res.ok || data.error) { showErr('err-input', data.error || 'エラーが発生しました。もう一度お試しください。'); return; }
+
+    lastDiary = diary;
+    lastStory = data.story;
+    renderResult();
+    go('s-result');
+  } catch {
+    showErr('err-input', 'ネットワークエラーが発生しました。');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'もしもの今日を生成する';
+  }
+}
+
+async function regenerate() {
+  if (!lastDiary) return;
+  const storyEl = document.getElementById('r-story');
+  storyEl.style.opacity = '0.35';
+  hideErr('err-result');
+
+  try {
+    const res  = await fetch('/.netlify/functions/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ diary: lastDiary, style: currentStyle }),
+    });
+    const data = await res.json();
+    if (!res.ok || data.error) { showErr('err-result', data.error || 'エラーが発生しました。'); return; }
+    lastStory = data.story;
+    renderResult();
+  } catch {
+    showErr('err-result', 'ネットワークエラーが発生しました。');
+  } finally {
+    storyEl.style.opacity = '1';
+  }
+}
+
+function renderResult() {
+  document.getElementById('r-diary').textContent = lastDiary;
+  document.getElementById('r-story').textContent = lastStory;
+  const s = STYLES[currentStyle];
+  document.getElementById('r-badge').textContent = s.icon + ' ' + s.name;
+}
+
+/* ── Share Card ── */
+async function shareCard() {
+  await document.fonts.ready;
+
+  const W = 1200, H = 630;
+  const canvas = document.getElementById('share-canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // Background
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#0c0c14');
+  bg.addColorStop(1, '#141420');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Noise
+  ctx.fillStyle = 'rgba(255,255,255,0.012)';
+  for (let i = 0; i < 8000; i++) ctx.fillRect(Math.random()*W, Math.random()*H, 1, 1);
+
+  const pad = 56, mid = W / 2;
+
+  // Panel backgrounds
+  ctx.fillStyle = 'rgba(19,19,32,0.7)';
+  roundRect(ctx, pad/2, pad/2, mid - pad * 0.75, H - pad, 6);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(22,18,8,0.65)';
+  roundRect(ctx, mid + pad * 0.25, pad/2, mid - pad * 0.75, H - pad, 6);
+  ctx.fill();
+
+  // Divider
+  ctx.strokeStyle = '#4a3818';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(mid, pad + 10); ctx.lineTo(mid, H - pad - 10); ctx.stroke();
+
+  // Diamond
+  ctx.fillStyle = '#c8a96e';
+  ctx.save(); ctx.translate(mid, H/2); ctx.rotate(Math.PI/4);
+  ctx.fillRect(-5, -5, 10, 10); ctx.restore();
+
+  // Labels
+  ctx.font = '400 12px "Noto Sans JP"';
+  ctx.fillStyle = '#6a5a48';
+  ctx.fillText('今 日 の 現 実', pad + 16, pad + 32);
+
+  ctx.fillStyle = '#c8a96e';
+  ctx.fillText('も し も の 今 日', mid + pad * 0.5, pad + 32);
+
+  // Style badge
+  const s = STYLES[currentStyle];
+  ctx.font = '300 11px "Noto Sans JP"';
+  const bText = s.icon + ' ' + s.name;
+  const bW = ctx.measureText(bText).width + 20;
+  ctx.fillStyle = '#2a1e08';
+  roundRect(ctx, mid + pad * 0.5, pad + 38, bW, 20, 10); ctx.fill();
+  ctx.fillStyle = '#c8a96e';
+  ctx.fillText(bText, mid + pad * 0.5 + 10, pad + 52);
+
+  // Separator lines
+  ctx.strokeStyle = '#232335';
+  ctx.lineWidth = 1;
+  line(ctx, pad + 16, pad + 48, mid - pad * 0.5, pad + 48);
+  line(ctx, mid + pad * 0.5, pad + 66, W - pad - 16, pad + 66);
+
+  // Diary text
+  ctx.fillStyle = '#b8b0a0';
+  ctx.font = '300 15px "Noto Sans JP"';
+  wrapText(ctx, lastDiary, pad + 16, pad + 72, mid - pad - 16, 30, H - pad - 20);
+
+  // Story text
+  ctx.fillStyle = '#e2d8c8';
+  ctx.font = '300 15px "Noto Serif JP"';
+  wrapText(ctx, lastStory, mid + pad * 0.5, pad + 88, mid - pad - 16, 30, H - pad - 20);
+
+  // App name
+  ctx.fillStyle = '#4a3818';
+  ctx.font = '300 11px "Noto Serif JP"';
+  ctx.fillText('✦  も し も の 今 日  ✦', pad + 16, H - 24);
+
+  // Download or share
+  const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+  const file = new File([blob], 'moshimo-no-kyou.png', { type: 'image/png' });
+
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    await navigator.share({
+      files: [file],
+      title: 'もしもの今日',
+      text: '#もしもの今日',
+    });
+  } else {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'moshimo-no-kyou.png'; a.click();
+    URL.revokeObjectURL(url);
+  }
+}
+
+function wrapText(ctx, text, x, y, maxW, lh, maxY) {
+  if (!text) return;
+  let line = '', lineY = y;
+  for (const ch of text) {
+    if (ch === '\n') {
+      if (lineY <= maxY) ctx.fillText(line, x, lineY);
+      lineY += lh; line = ''; continue;
+    }
+    const test = line + ch;
+    if (ctx.measureText(test).width > maxW && line) {
+      if (lineY <= maxY) ctx.fillText(line, x, lineY);
+      lineY += lh; line = ch;
+    } else { line = test; }
+  }
+  if (line && lineY <= maxY) ctx.fillText(line, x, lineY);
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y); ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r); ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h); ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r); ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+
+function line(ctx, x1, y1, x2, y2) {
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') go('s-input');
+});
+</script>
+</body>
+</html>
